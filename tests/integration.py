@@ -1,6 +1,12 @@
-"""Run inside the built image: python /checks/integration.py /work.
+"""
+:File:      tests/integration.py
 
-Exercises real q3map2 -> MAP conversion and qbsp -> vis -> light, for Q3 and QL.
+:Details:   Exercises native Q3/QL decompilation and Quake compilation,
+            including curves, water, clipping, triggers, and leak handling.
+            Run in the built image: python /checks/integration.py /work.
+
+:Date:      2026-12-22
+:Author:    Mick K
 """
 
 import json

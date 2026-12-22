@@ -1,3 +1,13 @@
+"""
+:File:      tests/test_web.py
+
+:Details:   Covers web job submission, conversion results, artifact
+            downloads, failed jobs, and recovery after service restarts.
+
+:Date:      2026-12-22
+:Author:    Mick K
+"""
+
 import io
 import json
 import time

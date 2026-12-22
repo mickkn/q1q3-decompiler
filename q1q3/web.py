@@ -1,3 +1,13 @@
+"""
+:File:      q1q3/web.py
+
+:Details:   Serves the local conversion menu and API, queues conversion
+            jobs, persists their state, and packages downloadable artifacts.
+
+:Date:      2026-12-22
+:Author:    Mick K
+"""
+
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from importlib.resources import files
@@ -41,6 +51,7 @@ def create_app(data: Path, assets: Path) -> FastAPI:
             if state["status"] in ("queued", "running"):
                 state.update(status="failed", error="Service restarted; conversion was interrupted. Submit a new job.")
                 write_state(manifest, state)
+                LOGGER.warning("Marked interrupted job %s as failed after service restart", state["id"])
         yield
         executor.shutdown(wait=True, cancel_futures=False)
 
@@ -59,6 +70,7 @@ def create_app(data: Path, assets: Path) -> FastAPI:
         try:
             state["status"] = "running"
             write_state(path / "job.json", state)
+            LOGGER.info("Job %s started: %s", state["id"], state["source"])
             report = convert(options)
             state["status"] = report.status
         except Exception as exc:
@@ -74,6 +86,7 @@ def create_app(data: Path, assets: Path) -> FastAPI:
             finally:
                 write_state(path / "job.json", state)
                 slots.release()
+                LOGGER.info("Job %s finished: %s; artifacts=%s", state["id"], state["status"], path / "artifacts.zip")
 
     @app.get("/")
     def home():
@@ -147,6 +160,7 @@ def create_app(data: Path, assets: Path) -> FastAPI:
             )
             state = {"id": job_id, "source": input_path.name, "status": "queued", "error": None}
             write_state(path / "job.json", state)
+            LOGGER.info("Job %s queued: %s (%d uploaded bytes)", job_id, input_path.name, total)
             executor.submit(execute, path, state.copy(), options)
             submitted = True
             return state

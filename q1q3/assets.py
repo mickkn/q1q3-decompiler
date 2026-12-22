@@ -1,3 +1,13 @@
+"""
+:File:      q1q3/assets.py
+
+:Details:   Loads map and texture assets from directories and PK3 archives,
+            validates archive paths, and resolves shader image references.
+
+:Date:      2026-12-22
+:Author:    Mick K
+"""
+
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 import re

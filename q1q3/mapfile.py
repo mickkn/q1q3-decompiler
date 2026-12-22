@@ -1,4 +1,12 @@
-"""Small structural parser for axial/Valve 220 brushes and Q3 quadratic patches."""
+"""
+:File:      q1q3/mapfile.py
+
+:Details:   Parses axial and Valve 220 brushes and Quake III quadratic
+            patches, and writes converted Quake MAP entities and faces.
+
+:Date:      2026-12-22
+:Author:    Mick K
+"""
 
 from dataclasses import dataclass, field
 import math

@@ -1,4 +1,12 @@
-"""Original synthetic geometry; no commercial map or texture data."""
+"""
+:File:      tests/fixtures.py
+
+:Details:   Generates original synthetic room geometry, curved patches,
+            and texture fixtures without commercial map or texture data.
+
+:Date:      2026-12-22
+:Author:    Mick K
+"""
 
 from pathlib import Path
 

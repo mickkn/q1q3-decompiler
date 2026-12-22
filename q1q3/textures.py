@@ -1,3 +1,13 @@
+"""
+:File:      q1q3/textures.py
+
+:Details:   Assigns portable texture names, resizes and quantizes images,
+            adjusts face projections, and writes Quake WAD2 miptextures.
+
+:Date:      2026-12-22
+:Author:    Mick K
+"""
+
 import csv
 import hashlib
 import io

@@ -1,4 +1,12 @@
-"""Approximate quadratic patches with closed triangular-prism brushes."""
+"""
+:File:      q1q3/geometry.py
+
+:Details:   Approximates quadratic patches with closed triangular-prism
+            brushes and derives texture projection axes from patch UVs.
+
+:Date:      2026-12-22
+:Author:    Mick K
+"""
 
 import math
 

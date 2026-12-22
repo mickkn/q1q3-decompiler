@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Standardized file, details, date, and author module headers across application, test, and legacy Python files.
+- Timestamped console logging for conversion progress, asset counts, findings, native tool execution/timings, failures, and web job lifecycle events.
+- Global `--log-level` CLI option, including debug command/executable details; logs use stderr without changing stdout results.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

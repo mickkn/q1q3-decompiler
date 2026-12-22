@@ -1,4 +1,15 @@
+"""
+:File:      q1q3/tools.py
+
+:Details:   Discovers and executes native map tools with logging and
+            timeouts, inspects Q3/QL BSP headers, and validates BSP29 output.
+
+:Date:      2026-12-22
+:Author:    Mick K
+"""
+
 import json
+import logging
 import os
 from pathlib import Path
 import shutil
@@ -9,14 +20,18 @@ import time
 from .model import ConversionError, Report
 
 TOOL_NAMES = ("q3map2", "qbsp", "vis", "light")
+LOGGER = logging.getLogger(__name__)
 
 
 def find_tool(name: str, override: str | None = None) -> str:
     value = override or os.environ.get("Q1Q3_" + name.upper()) or name
     found = shutil.which(value)
     if not found:
+        LOGGER.debug("Could not resolve %s executable: %s", name, value)
         raise ConversionError(f"Cannot find {name}: {value!r}. Install the tool, add it to PATH, or set Q1Q3_{name.upper()}.")
-    return str(Path(found).resolve())
+    resolved = str(Path(found).resolve())
+    LOGGER.debug("Resolved %s executable: %s", name, resolved)
+    return resolved
 
 
 def doctor() -> dict:
@@ -36,6 +51,8 @@ def run_tool(command: list[str], cwd: Path, output: Path, timeout: int, report: 
     report.stages.append(stage)
     report.write(output)
     started = time.monotonic()
+    LOGGER.info("Starting %s; timeout=%ss; output log=%s", name, timeout, log_path)
+    LOGGER.debug("Command: %s; working directory: %s", json.dumps(command), cwd)
     try:
         with log_path.open("wb") as log:
             log.write((json.dumps(command) + "\n").encode())
@@ -50,16 +67,21 @@ def run_tool(command: list[str], cwd: Path, output: Path, timeout: int, report: 
         stage["status"] = "completed"
     except subprocess.TimeoutExpired as exc:
         stage["status"] = "failed"
+        LOGGER.error("%s timed out after %ss; output log=%s", name, timeout, log_path)
         raise ConversionError(f"{name} exceeded {timeout} seconds. See {log_path.name}.") from exc
-    except (OSError, ConversionError):
+    except (OSError, ConversionError) as exc:
         stage["status"] = "failed"
+        LOGGER.error("%s failed: %s; output log=%s", name, exc, log_path)
         raise
     finally:
         stage["seconds"] = round(time.monotonic() - started, 3)
+        LOGGER.info("%s %s in %.3fs (exit code=%s)", name, stage["status"], stage["seconds"],
+                    stage.get("returncode", "unavailable"))
         report.write(output)
     text = log_path.read_text(encoding="utf-8", errors="replace")
     for line in text.splitlines():
         if "warning" in line.casefold():
+            LOGGER.warning("%s: %s", name, line[:500])
             report.warn("tool_warning", "Compiler/decompiler warnings require review; see full stage logs.", line[:500])
 
 

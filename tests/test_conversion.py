@@ -1,3 +1,13 @@
+"""
+:File:      tests/test_conversion.py
+
+:Details:   Covers map conversion, texture projections and WAD output,
+            archive handling, gameplay contents, and failure reporting.
+
+:Date:      2026-12-22
+:Author:    Mick K
+"""
+
 import io
 import json
 from pathlib import Path

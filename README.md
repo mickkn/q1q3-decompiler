@@ -2,7 +2,7 @@
 
 Convert **Quake III Arena / Quake Live** maps into editable **Quake / QuakeWorld MAP + WAD2** files, optionally rebuilding a standard **BSP29** with `qbsp`, `vis`, and `light`.
 
-The CLI and local web menu use the same Python pipeline. Every conversion produces a manual-fix report: a successful compile is **not** a guarantee that a map is playable or faithful to its source. The original application remains untouched in `legacy/`.
+The CLI and local web menu use the same Python pipeline. Every conversion produces a manual-fix report: a successful compile is **not** a guarantee that a map is playable or faithful to its source. The original application is preserved in `legacy/`; only its module headers have been standardized.
 
 ## Start the Docker web menu
 
@@ -111,6 +111,19 @@ The container also supports CLI work without starting the web menu:
 ```powershell
 docker compose run --rm workshop doctor
 ```
+
+### Logging
+
+Timestamped progress, tool start/finish times, warnings and failures are logged to **stderr** at `INFO` level by default. CLI JSON/results remain on stdout. In Docker, follow them with `docker compose logs -f workshop`.
+
+Use the global `--log-level` option **before** the subcommand for more detail or quieter output:
+
+```powershell
+.\.venv\Scripts\q1q3.exe --log-level DEBUG convert '.\arena.pk3' --output '.\output\arena-debug'
+docker compose run --rm workshop --log-level DEBUG doctor
+```
+
+`DEBUG` includes resolved executable paths, full command arguments, working directories and finding examples. Native compiler/decompiler stdout and stderr are still preserved in each job's numbered stage `.log` files, included in the download ZIP. Console progress is separate from those raw tool logs; it is not a live stream of every native output line.
 
 ## What is automated?
 

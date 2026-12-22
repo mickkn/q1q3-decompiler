@@ -1,3 +1,13 @@
+"""
+:File:      q1q3/model.py
+
+:Details:   Defines conversion errors and collects metrics, tool stages,
+            and manual-review findings in JSON and text reports.
+
+:Date:      2026-12-22
+:Author:    Mick K
+"""
+
 from dataclasses import dataclass, field
 from pathlib import Path
 import json

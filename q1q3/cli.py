@@ -1,5 +1,16 @@
+"""
+:File:      q1q3/cli.py
+
+:Details:   Provides conversion, inspection, tool discovery, and web server
+            commands with configurable console logging.
+
+:Date:      2026-12-22
+:Author:    Mick K
+"""
+
 import argparse
 import json
+import logging
 import os
 from pathlib import Path
 import sys
@@ -14,6 +25,9 @@ from .tools import TOOL_NAMES, doctor
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="q1q3", description="Best-effort Q3/QL to QuakeWorld conversion.")
     root.add_argument("--version", action="version", version=__version__)
+    root.add_argument("--log-level", type=str.upper, default="INFO",
+                      choices=("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"),
+                      help="Console logging verbosity (default: INFO); logs go to stderr.")
     commands = root.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor", help="Locate external tools (also configurable with Q1Q3_<TOOL>).")
     examine = commands.add_parser("inspect", help="Inspect a BSP, MAP, or a selected map in a PK3.")
@@ -43,6 +57,11 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
+    logging.basicConfig(
+        level=args.log_level,
+        format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
     try:
         if args.command == "doctor":
             result = doctor()
@@ -55,10 +74,12 @@ def main(argv: list[str] | None = None) -> int:
             import uvicorn
             from .web import create_app
 
-            uvicorn.run(create_app(args.data, args.assets), host=args.host, port=args.port)
+            uvicorn.run(create_app(args.data, args.assets), host=args.host, port=args.port,
+                        log_level=args.log_level.lower())
             return 0
         values = vars(args).copy()
         values.pop("command")
+        values.pop("log_level")
         values["tools"] = {name: values.pop(name) for name in TOOL_NAMES if getattr(args, name)}
         for name in TOOL_NAMES:
             values.pop(name, None)

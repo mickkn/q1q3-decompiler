@@ -1,3 +1,13 @@
+"""
+:File:      q1q3/entities.py
+
+:Details:   Maps Quake III gameplay entities and utility brush contents to
+            Quake equivalents, reporting unsupported behavior for review.
+
+:Date:      2026-12-22
+:Author:    Mick K
+"""
+
 from .assets import Assets, material
 from .mapfile import Entity
 from .model import Report

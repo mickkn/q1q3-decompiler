@@ -1,9 +1,21 @@
+"""
+:File:      q1q3/pipeline.py
+
+:Details:   Coordinates map import, entity and geometry conversion,
+            texture packaging, reporting, and optional BSP29 compilation.
+
+:Date:      2026-12-22
+:Author:    Mick K
+"""
+
 from dataclasses import dataclass, field
 from importlib.resources import files
+import logging
 from pathlib import Path, PurePosixPath
 import re
 import struct
 import tempfile
+import time
 import zipfile
 
 from PIL import Image
@@ -15,6 +27,8 @@ from .mapfile import Parser, render
 from .model import ConversionError, Report
 from .textures import Textures, load_mapping
 from .tools import find_tool, inspect_bsp, run_tool, validate_quake_bsp
+
+LOGGER = logging.getLogger(__name__)
 
 
 @dataclass
@@ -42,6 +56,7 @@ def source_data(source: Path, map_name: str | None = None) -> tuple[str, bytes]:
 
 
 def inspect(source: Path, map_name: str | None = None) -> dict:
+    LOGGER.info("Inspecting %s", source)
     name, data = source_data(source, map_name)
     if name.casefold().endswith(".bsp"):
         return {"map": name, **inspect_bsp(data)}
@@ -69,6 +84,8 @@ def convert(options: Options) -> Report:
     output.mkdir(parents=True, exist_ok=True)
     report = Report(str(options.source))
     report.write(output)
+    started = time.monotonic()
+    LOGGER.info("Converting %s -> %s (compile=%s)", options.source, output, options.compile)
     try:
         name, data = source_data(options.source.resolve(), options.map_name)
         stem = PurePosixPath(name.replace("\\", "/")).stem
@@ -78,12 +95,15 @@ def convert(options: Options) -> Report:
         if options.source.suffix.casefold() == ".pk3":
             asset_sources.append(options.source)
         assets = Assets(asset_sources, report)
+        LOGGER.info("Indexed %d asset files and %d shaders", len(assets.files), len(assets.shaders))
         mapping = load_mapping(Path(str(files("q1q3").joinpath("data", "texture-map.csv"))))
         mapping = load_mapping(options.mapping, mapping)
+        LOGGER.debug("Loaded %d texture name mappings", len(mapping))
         if name.casefold().endswith(".bsp"):
             info = inspect_bsp(data)
             report.metrics["source_format"] = info["format"]
             report.metrics["source_surfaces"] = info["surfaces"]
+            LOGGER.info("Detected %s BSP%d with %d shaders", info["format"], info["version"], len(info["shaders"]))
             if info["surfaces"].get("triangle_soup") or info["surfaces"].get("flare"):
                 report.warn("render_surfaces", "Q3 mesh/model surfaces and flares are not reconstructed as render geometry; collision brushes may survive.")
             q3map2 = find_tool("q3map2", options.tools.get("q3map2"))
@@ -114,6 +134,8 @@ def convert(options: Options) -> Report:
             "source_brushes": sum(len(entity.brushes) for entity in entities),
             "source_patches": sum(len(entity.patches) for entity in entities),
         })
+        LOGGER.info("Parsed %d entities, %d brushes and %d patches", report.metrics["source_entities"],
+                    report.metrics["source_brushes"], report.metrics["source_patches"])
         entities = convert_entities(entities, report, assets)
         for entity in entities:
             for patch in entity.patches:
@@ -125,6 +147,7 @@ def convert(options: Options) -> Report:
                     report.warn("degenerate_patch", "Degenerate patch triangles were omitted.", patch.texture)
             entity.patches.clear()
         textures = Textures(assets, mapping, output, options.max_texture_size, report)
+        LOGGER.info("Converting textures and writing MAP/WAD artifacts")
         for entity in entities:
             for brush in entity.brushes:
                 for face in brush.faces:
@@ -154,11 +177,20 @@ def convert(options: Options) -> Report:
             report.metrics["compiled"] = True
         report.status = "needs_attention" if report.issues else "completed"
         report.write(output)
+        for code, issue in report.issues.items():
+            LOGGER.warning("%s: %s (occurrences=%d)", code, issue["message"], issue["count"])
+            LOGGER.debug("%s examples: %s", code, issue["examples"])
+        LOGGER.info("Conversion %s in %.3fs: %d brushes, %d textures, %d missing textures; report=%s",
+                    report.status, time.monotonic() - started, report.metrics["output_brushes"],
+                    report.metrics["textures"], report.metrics["missing_textures"], output / "report.json")
         return report
     except (OSError, ValueError, struct.error, zipfile.BadZipFile, Image.DecompressionBombError) as exc:
         report.status = "failed"
         report.error = str(exc)
         report.write(output)
+        LOGGER.error("Conversion failed after %.3fs: %s; report=%s",
+                     time.monotonic() - started, exc, output / "report.json")
+        LOGGER.debug("Conversion failure details", exc_info=True)
         if isinstance(exc, ConversionError):
             raise
         raise ConversionError(str(exc)) from exc
