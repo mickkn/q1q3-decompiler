@@ -24,7 +24,7 @@ from .assets import Asset, Assets, archive_map
 from .entities import convert_entities
 from .geometry import patch_brushes
 from .mapfile import Parser, render
-from .model import ConversionError, Report
+from .model import ConversionError, ProgressCallback, Report
 from .textures import Textures, load_mapping
 from .tools import find_tool, inspect_bsp, run_tool, validate_quake_bsp
 
@@ -71,7 +71,11 @@ def inspect(source: Path, map_name: str | None = None) -> dict:
     }
 
 
-def convert(options: Options) -> Report:
+def convert(options: Options, progress: ProgressCallback | None = None) -> Report:
+    def notify(phase: str, message: str, completed: int | None = None, total: int | None = None) -> None:
+        if progress is not None:
+            progress(phase, message, completed, total)
+
     if options.max_texture_size not in (32, 64, 128, 256, 512):
         raise ConversionError("Maximum texture size must be 32, 64, 128, 256, or 512.")
     if not 1 <= options.patch_subdivisions <= 8 or not 0.125 <= options.patch_thickness <= 32:
@@ -87,6 +91,7 @@ def convert(options: Options) -> Report:
     started = time.monotonic()
     LOGGER.info("Converting %s -> %s (compile=%s)", options.source, output, options.compile)
     try:
+        notify("read", "Reading the source map or PK3 package")
         name, data = source_data(options.source.resolve(), options.map_name)
         stem = PurePosixPath(name.replace("\\", "/")).stem
         # A short portable name also avoids legacy Quake engine path limits.
@@ -94,11 +99,13 @@ def convert(options: Options) -> Report:
         asset_sources = list(options.assets)
         if options.source.suffix.casefold() == ".pk3":
             asset_sources.append(options.source)
+        notify("assets", "Indexing textures and shader scripts; large asset libraries can take a while")
         assets = Assets(asset_sources, report)
         LOGGER.info("Indexed %d asset files and %d shaders", len(assets.files), len(assets.shaders))
         mapping = load_mapping(Path(str(files("q1q3").joinpath("data", "texture-map.csv"))))
         mapping = load_mapping(options.mapping, mapping)
         LOGGER.debug("Loaded %d texture name mappings", len(mapping))
+        notify("import", "Importing the source MAP")
         if name.casefold().endswith(".bsp"):
             info = inspect_bsp(data)
             report.metrics["source_format"] = info["format"]
@@ -107,6 +114,7 @@ def convert(options: Options) -> Report:
             if info["surfaces"].get("triangle_soup") or info["surfaces"].get("flare"):
                 report.warn("render_surfaces", "Q3 mesh/model surfaces and flares are not reconstructed as render geometry; collision brushes may survive.")
             q3map2 = find_tool("q3map2", options.tools.get("q3map2"))
+            notify("import", f"Preparing assets and decompiling {info['format']} BSP{info['version']} with q3map2")
             with tempfile.TemporaryDirectory(prefix="q1q3-") as temporary:
                 work = Path(temporary)
                 game = work / "baseq3"
@@ -128,6 +136,7 @@ def convert(options: Options) -> Report:
         original = output / "original"
         original.mkdir()
         (original / "source.map").write_text(text, encoding="utf-8")
+        notify("import", "Parsing imported brush geometry and entities")
         entities = Parser(text).parse()
         report.metrics.update({
             "source_entities": len(entities),
@@ -136,7 +145,11 @@ def convert(options: Options) -> Report:
         })
         LOGGER.info("Parsed %d entities, %d brushes and %d patches", report.metrics["source_entities"],
                     report.metrics["source_brushes"], report.metrics["source_patches"])
+        notify("geometry", "Mapping gameplay entities and utility brushes")
         entities = convert_entities(entities, report, assets)
+        patch_total = sum(len(entity.patches) for entity in entities)
+        patch_count = 0
+        notify("geometry", "Approximating curved patches with brushes", 0, patch_total)
         for entity in entities:
             for patch in entity.patches:
                 brushes, degenerate = patch_brushes(patch, options.patch_subdivisions, options.patch_thickness)
@@ -145,16 +158,24 @@ def convert(options: Options) -> Report:
                             f"{patch.texture}: {len(brushes)} brushes, {degenerate} degenerate triangles omitted")
                 if degenerate:
                     report.warn("degenerate_patch", "Degenerate patch triangles were omitted.", patch.texture)
+                patch_count += 1
+                notify("geometry", "Approximating curved patches with brushes", patch_count, patch_total)
             entity.patches.clear()
         textures = Textures(assets, mapping, output, options.max_texture_size, report)
         LOGGER.info("Converting textures and writing MAP/WAD artifacts")
+        face_total = sum(len(brush.faces) for entity in entities for brush in entity.brushes)
+        face_count = 0
+        notify("textures", "Resolving textures and adjusting brush-face UVs", 0, face_total)
         for entity in entities:
             for brush in entity.brushes:
                 for face in brush.faces:
                     if face.flags and int(float(face.flags[0])) & 0x08000000:
                         report.warn("detail", "Q3 detail flags were removed; these brushes become structural.", face.texture)
                     textures.apply(face)
+                    face_count += 1
+                    notify("textures", "Resolving textures and adjusting brush-face UVs", face_count, face_total)
         wad_path = output / f"{stem}.wad"
+        notify("write", "Quantizing texture mipmaps and writing MAP/WAD files")
         textures.write_wad(wad_path)
         entities[0].properties["wad"] = wad_path.name
         map_path = output / f"{stem}.map"
@@ -173,7 +194,7 @@ def convert(options: Options) -> Report:
             "output_wad": wad_path.name,
         })
         if options.compile:
-            compile_map(options, map_path, report)
+            compile_map(options, map_path, report, progress=notify)
             report.metrics["compiled"] = True
         report.status = "needs_attention" if report.issues else "completed"
         report.write(output)
@@ -196,7 +217,9 @@ def convert(options: Options) -> Report:
         raise ConversionError(str(exc)) from exc
 
 
-def compile_map(options: Options, path: Path, report: Report) -> None:
+def compile_map(options: Options, path: Path, report: Report, progress: ProgressCallback | None = None) -> None:
+    if progress is not None:
+        progress("qbsp", f"Compiling Quake BSP29 with qbsp (timeout: {options.timeout}s)", None, None)
     tools = {name: find_tool(name, options.tools.get(name)) for name in ("qbsp", "vis", "light")}
     output = path.parent
     run_tool([tools["qbsp"], path.name], output, output, options.timeout, report)
@@ -208,8 +231,13 @@ def compile_map(options: Options, path: Path, report: Report) -> None:
     if not path.with_suffix(".prt").is_file():
         raise ConversionError("qbsp did not produce a portal file; the map may be leaked or empty. VIS/light were not run.")
     validate_quake_bsp(bsp)
+    if progress is not None:
+        mode = "full" if options.full_vis else "fast preview"
+        progress("vis", f"Calculating {mode} visibility; this can be slow (timeout: {options.timeout}s)", None, None)
     run_tool([tools["vis"], *([] if options.full_vis else ["-fast"]), bsp.name],
              output, output, options.timeout, report)
+    if progress is not None:
+        progress("light", f"Baking lighting with light -extra4 (timeout: {options.timeout}s)", None, None)
     run_tool([tools["light"], "-extra4", bsp.name], output, output, options.timeout, report)
     validate_quake_bsp(bsp)
     report.metrics["output_bsp"] = bsp.name

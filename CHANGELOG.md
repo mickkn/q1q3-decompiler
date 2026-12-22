@@ -4,9 +4,15 @@
 
 ### Added
 
+- Live upload and job progress indicators, actual patch/face counters, stage lists, elapsed timers, and bounded compiler log tails in the web menu.
+- Honest indeterminate activity for native tools and packaging, automatic active-job selection, and visible polling/reconnection errors.
 - Standardized file, details, date, and author module headers across application, test, and legacy Python files.
 - Timestamped console logging for conversion progress, asset counts, findings, native tool execution/timings, failures, and web job lifecycle events.
 - Global `--log-level` CLI option, including debug command/executable details; logs use stderr without changing stdout results.
+
+### Fixed
+
+- Keep jobs active until ZIP packaging finishes, publish completed archives atomically, and prevent stale polling responses from replacing the selected job.
 
 ## [0.1.0] - 2026-12-22
 

@@ -14,6 +14,12 @@ docker compose up --build -d
 
 Open **http://localhost:8080**. Upload a `.bsp`, `.map`, or `.pk3`, add texture/shader PK3s, choose whether to compile, and download the result ZIP. For multi-map packages, enter the map basename, such as `q3dm6`.
 
+The menu shows upload progress, queued/running status, completed stages, elapsed job/stage time, and recent compiler output. Patch and face processing use actual work counters. Indexing, native compilation and ZIP packaging use an indeterminate activity bar when no reliable percentage is available. The stage bar counts completed steps, **not** estimated remaining time: full VIS can take much longer than several earlier steps combined.
+
+Progress and the last 8 KiB of native tool output are polled every 1.5 seconds; an advancing clock does not claim that a quiet compiler is producing output. Connection failures are shown and retried. Jobs remain running until their ZIP is fully written; partial ZIPs are never offered for download. Reopening the page automatically selects a queued/running job when available.
+
+For quicker previews, leave full VIS unchecked and consider reducing curve subdivisions or maximum texture size. These settings affect output quality/detail, not just UI responsiveness.
+
 The image builds these tools from pinned source revisions:
 
 | Tool | Purpose | Source |
@@ -191,6 +197,12 @@ BSP2 is not automatically enabled when a complex conversion exceeds BSP29 limits
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -e '.[test]'
 .\.venv\Scripts\python.exe -m pytest -q
+```
+
+The progress UI has dependency-free JavaScript tests, runnable with Node.js:
+
+```powershell
+node --test .\tests\workshop.test.js
 ```
 
 `tests\integration.py` can run inside the built image with `tests` mounted at `/checks` and an empty writable directory mounted at `/work`:

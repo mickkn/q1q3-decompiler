@@ -46,7 +46,10 @@ def main():
         "textures/test/playerclip { surfaceparm nonsolid surfaceparm playerclip surfaceparm nodraw }\n"
     )
     results = {}
-    report = convert(Options(source, root / "from-map", assets=[assets], compile=True, patch_subdivisions=2))
+    progress_events = []
+    report = convert(Options(source, root / "from-map", assets=[assets], compile=True, patch_subdivisions=2),
+                     progress=lambda *event: progress_events.append(event))
+    assert [event[0] for event in progress_events if event[0] in ("qbsp", "vis", "light")] == ["qbsp", "vis", "light"]
     validate_quake_bsp(root / "from-map" / "arena.bsp")
     assert report.metrics["output_brushes"] == 17
     assert struct.unpack_from("<ii", (root / "from-map" / "arena.bsp").read_bytes(), 4 + 14 * 8)[1] == 128

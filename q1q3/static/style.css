@@ -15,7 +15,19 @@ button, a { cursor: pointer; color: #131714; background: #e5b478; border: 0; bor
 button:disabled { opacity: .5; cursor: wait; }
 .job { display: block; width: 100%; text-align: left; color: #e7e5df; background: #2b3336; margin-top: 10px; }
 .hint { font-size: .85rem; }
-#error { color: #ff9a87; white-space: pre-wrap; }
+#error, #connection { color: #ff9a87; white-space: pre-wrap; }
+progress { display: block; width: 100%; height: 14px; margin: 12px 0; accent-color: #e5b478; }
+.progress-label { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: .85rem; color: #b7bcb8; }
+#job-stage { color: #e7e5df; font-weight: 600; }
+#stage-progress { height: 7px; }
+#steps { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+#steps li { border: 1px solid #343c3e; border-radius: 5px; padding: 10px; font-size: .8rem; color: #919c9a; }
+#steps .stage-running { border-color: #e5b478; color: #e5b478; }
+#steps .stage-completed { color: #a4d5ae; }
+#steps .stage-failed { border-color: #ff9a87; color: #ff9a87; }
+#live-log { max-height: 250px; overflow: auto; background: #121719; padding: 12px; }
+#live-output { margin-bottom: 20px; }
+#log-name, #log-age { font-size: .8rem; color: #b7bcb8; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; line-height: 1.6; }
 details { border-top: 1px solid #343c3e; padding: 14px 0; line-height: 1.6; }
 summary { cursor: pointer; }

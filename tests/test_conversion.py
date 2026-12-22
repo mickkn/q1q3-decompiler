@@ -53,6 +53,21 @@ def test_conversion_preserves_entities_and_texture_coverage_and_wad(tmp_path):
     assert json.loads((output / "report.json").read_text())["status"] == "needs_attention"
 
 
+def test_conversion_progress_counts_completed_work(tmp_path):
+    source, assets = write_fixture(tmp_path, with_patch=True)
+    events = []
+    convert(Options(source, tmp_path / "out", assets=[assets], patch_subdivisions=1),
+            progress=lambda *event: events.append(event))
+    phases = list(dict.fromkeys(event[0] for event in events))
+    assert phases == ["read", "assets", "import", "geometry", "textures", "write"]
+    patches = [event for event in events if event[0] == "geometry" and event[2] is not None]
+    assert patches[0][2:] == (0, 1) and patches[-1][2:] == (1, 1)
+    faces = [event for event in events if event[0] == "textures"]
+    assert faces[0][2:] == (0, 46)
+    assert faces[-1][2:] == (46, 46)
+    assert [event[2] for event in faces] == list(range(47))
+
+
 def test_valve220_resize_keeps_normalized_uv(tmp_path):
     source, assets = write_fixture(tmp_path)
     entities = Parser(source.read_text()).parse()

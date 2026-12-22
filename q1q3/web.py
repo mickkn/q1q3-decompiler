@@ -10,6 +10,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from copy import deepcopy
 from importlib.resources import files
 import json
 import logging
@@ -18,6 +19,7 @@ from pathlib import Path
 import re
 import shutil
 import threading
+import time
 import uuid
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -29,12 +31,40 @@ from .tools import doctor
 
 LOGGER = logging.getLogger(__name__)
 UPLOAD_LIMIT = 512 * 1024 * 1024
+STATE_LOCK = threading.RLock()
 
 
 def write_state(path: Path, state: dict) -> None:
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(state, indent=2), encoding="utf-8")
-    temporary.replace(path)
+    with STATE_LOCK:
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(state, indent=2), encoding="utf-8")
+        temporary.replace(path)
+
+
+def read_state(path: Path) -> dict:
+    with STATE_LOCK:
+        return json.loads(path.read_text(encoding="utf-8"))
+
+
+def initial_progress(compile_bsp: bool) -> dict:
+    steps = [
+        ("read", "Read source"), ("assets", "Index assets"), ("import", "Import / decompile"),
+        ("geometry", "Convert geometry"), ("textures", "Convert textures"), ("write", "Write MAP / WAD"),
+    ]
+    if compile_bsp:
+        steps += [("qbsp", "Compile BSP29"), ("vis", "Calculate visibility"), ("light", "Bake lighting")]
+    steps += [("package", "Package downloads")]
+    return {
+        "phase": "queued", "message": "Waiting for the conversion worker; jobs run one at a time.",
+        "completed": None, "total": None, "started_at": None,
+        "steps": [{"id": key, "label": label, "status": "pending"} for key, label in steps],
+    }
+
+
+def fail_active_step(state: dict) -> None:
+    for step in state.get("progress", {}).get("steps", []):
+        if step["status"] == "running":
+            step.update(status="failed", finished_at=time.time())
 
 
 def create_app(data: Path, assets: Path) -> FastAPI:
@@ -47,9 +77,13 @@ def create_app(data: Path, assets: Path) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app):
         for manifest in jobs.glob("*\\job.json" if os.name == "nt" else "*/job.json"):
-            state = json.loads(manifest.read_text(encoding="utf-8"))
+            state = read_state(manifest)
             if state["status"] in ("queued", "running"):
-                state.update(status="failed", error="Service restarted; conversion was interrupted. Submit a new job.")
+                state.update(status="failed", finished_at=time.time(),
+                             error="Service restarted; conversion was interrupted. Submit a new job.")
+                fail_active_step(state)
+                if "progress" in state:
+                    state["progress"]["message"] = state["error"]
                 write_state(manifest, state)
                 LOGGER.warning("Marked interrupted job %s as failed after service restart", state["id"])
         yield
@@ -67,23 +101,60 @@ def create_app(data: Path, assets: Path) -> FastAPI:
         return path
 
     def execute(path: Path, state: dict, options: Options) -> None:
+        last_update = 0.0
+        final_status = "failed"
+
+        def update_progress(phase: str, message: str, completed: int | None = None, total: int | None = None) -> None:
+            nonlocal last_update
+            current = state["progress"]
+            now = time.monotonic()
+            changed = current["phase"] != phase or current["message"] != message
+            if not changed and now - last_update < 0.5 and (total is None or completed != total):
+                return
+            timestamp = time.time()
+            if current["phase"] != phase:
+                for step in current["steps"]:
+                    if step["status"] == "running":
+                        step.update(status="completed", finished_at=timestamp)
+                    if step["id"] == phase:
+                        step.update(status="running", started_at=timestamp)
+                current["started_at"] = timestamp
+            current.update(phase=phase, message=message, completed=completed, total=total)
+            write_state(path / "job.json", state)
+            last_update = now
+
         try:
             state["status"] = "running"
+            state["started_at"] = time.time()
             write_state(path / "job.json", state)
             LOGGER.info("Job %s started: %s", state["id"], state["source"])
-            report = convert(options)
-            state["status"] = report.status
+            report = convert(options, progress=update_progress)
+            final_status = report.status
         except Exception as exc:
             LOGGER.exception("Conversion job %s failed", state["id"])
-            state.update(status="failed", error=str(exc))
+            state["error"] = str(exc)
+            fail_active_step(state)
         finally:
             try:
+                message = "Packaging partial results and logs after a conversion failure" if state["error"] else "Creating the artifact ZIP; large texture sets can take a while"
+                update_progress("package", message)
                 if options.output.is_dir():
-                    shutil.make_archive(str(path / "artifacts"), "zip", options.output)
+                    shutil.make_archive(str(path / "artifacts-building"), "zip", options.output)
+                    (path / "artifacts-building.zip").replace(path / "artifacts.zip")
+                for step in state["progress"]["steps"]:
+                    if step["status"] == "running":
+                        step.update(status="completed", finished_at=time.time())
             except OSError as exc:
                 LOGGER.exception("Artifact packaging for job %s failed", state["id"])
-                state.update(status="failed", error=f"Artifact packaging failed: {exc}")
+                final_status = "failed"
+                state["error"] = f"Artifact packaging failed: {exc}"
+                fail_active_step(state)
             finally:
+                state.update(status=final_status, finished_at=time.time())
+                state["progress"]["message"] = (
+                    "Job failed. See error details and download available partial results."
+                    if final_status == "failed" else "Finished. Download the results and review the manual-fix report."
+                )
                 write_state(path / "job.json", state)
                 slots.release()
                 LOGGER.info("Job %s finished: %s; artifacts=%s", state["id"], state["status"], path / "artifacts.zip")
@@ -100,7 +171,7 @@ def create_app(data: Path, assets: Path) -> FastAPI:
     def list_jobs():
         manifests = sorted(jobs.glob("*\\job.json" if os.name == "nt" else "*/job.json"),
                            key=lambda path: path.stat().st_mtime, reverse=True)
-        return [json.loads(path.read_text(encoding="utf-8")) for path in manifests[:30]]
+        return [read_state(path) for path in manifests[:30]]
 
     @app.post("/api/jobs", status_code=202)
     async def submit(
@@ -158,10 +229,14 @@ def create_app(data: Path, assets: Path) -> FastAPI:
                 map_name=map_name.strip() or None, compile=compile_bsp, full_vis=full_vis,
                 max_texture_size=max_texture_size, patch_subdivisions=patch_subdivisions,
             )
-            state = {"id": job_id, "source": input_path.name, "status": "queued", "error": None}
+            state = {
+                "id": job_id, "source": input_path.name, "status": "queued", "error": None,
+                "created_at": time.time(), "started_at": None, "finished_at": None,
+                "progress": initial_progress(compile_bsp),
+            }
             write_state(path / "job.json", state)
             LOGGER.info("Job %s queued: %s (%d uploaded bytes)", job_id, input_path.name, total)
-            executor.submit(execute, path, state.copy(), options)
+            executor.submit(execute, path, deepcopy(state), options)
             submitted = True
             return state
         except OSError as exc:
@@ -181,18 +256,35 @@ def create_app(data: Path, assets: Path) -> FastAPI:
     @app.get("/api/jobs/{job_id}")
     def get_job(job_id: str):
         path = job_path(job_id)
-        state = json.loads((path / "job.json").read_text(encoding="utf-8"))
+        state = read_state(path / "job.json")
+        active = state["status"] in ("queued", "running")
+        now = time.time()
+        end = state.get("finished_at") or now
+        start = state.get("started_at") or state.get("created_at")
+        state["elapsed_seconds"] = max(0, round(end - start, 1)) if start is not None else None
+        phase_start = state.get("progress", {}).get("started_at")
+        state["phase_elapsed_seconds"] = max(0, round(end - phase_start, 1)) if phase_start is not None else None
+        logs = sorted((path / "output").glob("[0-9][0-9]-*.log"))
+        state["log"] = None
+        if logs:
+            latest = logs[-1]
+            with latest.open("rb") as stream:
+                stream.seek(0, os.SEEK_END)
+                stream.seek(max(0, stream.tell() - 8192))
+                tail = stream.read(8192).decode("utf-8", errors="replace")
+            state["log"] = {"name": latest.name, "tail": tail,
+                            "age_seconds": max(0, round(now - latest.stat().st_mtime, 1))}
         report = path / "output" / "report.json"
         # A report is read only after the worker finishes, so readers never see half-written JSON.
-        if state["status"] not in ("queued", "running") and report.is_file():
+        if not active and report.is_file():
             state["report"] = json.loads(report.read_text(encoding="utf-8"))
-        state["download"] = f"/api/jobs/{job_id}/download" if (path / "artifacts.zip").is_file() else None
+        state["download"] = f"/api/jobs/{job_id}/download" if not active and (path / "artifacts.zip").is_file() else None
         return state
 
     @app.get("/api/jobs/{job_id}/download")
     def download(job_id: str):
         path = job_path(job_id)
-        state = json.loads((path / "job.json").read_text(encoding="utf-8"))
+        state = read_state(path / "job.json")
         archive = path / "artifacts.zip"
         if state["status"] in ("queued", "running") or not archive.is_file():
             raise HTTPException(409, "Artifacts are not ready.")

@@ -8,9 +8,12 @@
 :Author:    Mick K
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 import json
+
+ProgressCallback = Callable[[str, str, int | None, int | None], None]
 
 
 class ConversionError(ValueError):

@@ -30,11 +30,30 @@
         <label class="check"><input name="compile_bsp" type="checkbox" checked> Compile a QuakeWorld BSP29</label>
         <label class="check"><input name="full_vis" type="checkbox"> Full VIS (slower; unchecked uses fast preview VIS)</label>
         <button id="submit" type="submit">Start conversion</button>
+        <div id="upload-status" hidden>
+          <p id="upload-label" role="status">Preparing upload...</p>
+          <progress id="upload-progress" max="100" value="0" aria-label="File upload progress"></progress>
+        </div>
         <p id="error" role="alert"></p>
       </form>
     </section>
-    <section id="current" hidden aria-live="polite">
+    <section id="current" hidden>
       <h2 id="job-title">Conversion</h2><p id="job-status"></p>
+      <p id="connection" role="alert"></p>
+      <div id="job-progress" hidden>
+        <p id="job-stage" role="status"></p>
+        <div class="progress-label"><span id="overall-label"></span><span id="job-elapsed"></span></div>
+        <progress id="overall-progress" max="1" value="0" aria-label="Completed conversion stages"></progress>
+        <progress id="stage-progress" aria-label="Current stage progress" hidden></progress>
+        <p class="hint"><span id="phase-detail"></span> <span id="phase-time"></span></p>
+        <ol id="steps" aria-label="Conversion stages"></ol>
+        <p class="hint">Stages have very different costs: stage completion is not an estimate of remaining time.
+          Native tools may be quiet while working; their timeout still applies.</p>
+      </div>
+      <details id="live-output" open hidden>
+        <summary>Latest compiler output <span id="log-name"></span> <span id="log-age"></span></summary>
+        <pre id="live-log" aria-label="Recent compiler output"></pre>
+      </details>
       <a id="download" hidden>Download MAP, WAD, textures, logs and report</a>
       <pre id="metrics"></pre><div id="issues"></div>
     </section>
