@@ -1,6 +1,10 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.0] - 2026-12-22
+
+### Fixed
+
+- Keep jobs active until ZIP packaging finishes, publish completed archives atomically, and prevent stale polling responses from replacing the selected job.
 
 ### Added
 
@@ -9,15 +13,6 @@
 - Standardized file, details, date, and author module headers across application, test, and legacy Python files.
 - Timestamped console logging for conversion progress, asset counts, findings, native tool execution/timings, failures, and web job lifecycle events.
 - Global `--log-level` CLI option, including debug command/executable details; logs use stderr without changing stdout results.
-
-### Fixed
-
-- Keep jobs active until ZIP packaging finishes, publish completed archives atomically, and prevent stale polling responses from replacing the selected job.
-
-## [0.1.0] - 2026-12-22
-
-### Added
-
 - Shared Python conversion pipeline with `q1q3 convert`, `inspect`, `doctor`, and `serve` commands.
 - Local web menu for uploads, conversion settings, queued jobs, reports, and downloadable artifact ZIPs.
 - Docker Compose setup with persistent job storage, a read-only asset library, localhost-only exposure, and a non-root service.
