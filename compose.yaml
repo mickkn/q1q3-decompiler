@@ -1,0 +1,12 @@
+services:
+  workshop:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - workshop-data:/data
+      - ./assets:/assets:ro
+    restart: unless-stopped
+
+volumes:
+  workshop-data:

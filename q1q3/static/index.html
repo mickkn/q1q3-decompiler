@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Q1Q3 map workshop</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/workshop.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><span class="badge">QUAKEWORLD WORKSHOP</span><h1>Old arenas. New home.</h1>
+      <p>Quake III / Quake Live → editable Quake MAP + WAD, with optional BSP29 compilation.</p></header>
+    <aside>Best-effort conversion, not a one-click port. Curves, shaders, collision and gameplay need review.
+      Only upload maps and assets you have permission to use.</aside>
+    <section>
+      <h2>Convert a map</h2>
+      <p id="tools">Checking the toolchain…</p>
+      <form id="convert">
+        <label>Map or map package <input name="source" type="file" accept=".map,.bsp,.pk3" required></label>
+        <label>Map basename <input name="map_name" placeholder="Only needed for a multi-map PK3"></label>
+        <label>Additional asset packages <input name="asset_files" type="file" accept=".pk3" multiple></label>
+        <p class="hint">Base game assets are not included. Upload your own PK3s or use the server's mounted asset library.
+          Later asset packages override earlier ones; the source PK3 has highest priority. Combined uploads: 512 MiB.</p>
+        <label>Texture mapping overrides <input name="mapping" type="file" accept=".csv"></label>
+        <div class="columns">
+          <label>Maximum texture size <select name="max_texture_size"><option>64</option><option>128</option><option selected>256</option><option>512</option></select></label>
+          <label>Curve subdivisions <select name="patch_subdivisions"><option>1</option><option>2</option><option selected>4</option><option>8</option></select></label>
+        </div>
+        <label class="check"><input name="compile_bsp" type="checkbox" checked> Compile a QuakeWorld BSP29</label>
+        <label class="check"><input name="full_vis" type="checkbox"> Full VIS (slower; unchecked uses fast preview VIS)</label>
+        <button id="submit" type="submit">Start conversion</button>
+        <p id="error" role="alert"></p>
+      </form>
+    </section>
+    <section id="current" hidden aria-live="polite">
+      <h2 id="job-title">Conversion</h2><p id="job-status"></p>
+      <a id="download" hidden>Download MAP, WAD, textures, logs and report</a>
+      <pre id="metrics"></pre><div id="issues"></div>
+    </section>
+    <section><h2>Recent jobs</h2><div id="jobs"></div></section>
+  </main>
+</body>
+</html>

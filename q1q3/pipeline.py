@@ -1,0 +1,186 @@
+from dataclasses import dataclass, field
+from importlib.resources import files
+from pathlib import Path, PurePosixPath
+import re
+import struct
+import tempfile
+import zipfile
+
+from PIL import Image
+
+from .assets import Asset, Assets, archive_map
+from .entities import convert_entities
+from .geometry import patch_brushes
+from .mapfile import Parser, render
+from .model import ConversionError, Report
+from .textures import Textures, load_mapping
+from .tools import find_tool, inspect_bsp, run_tool, validate_quake_bsp
+
+
+@dataclass
+class Options:
+    source: Path
+    output: Path
+    assets: list[Path] = field(default_factory=list)
+    mapping: Path | None = None
+    map_name: str | None = None
+    compile: bool = False
+    max_texture_size: int = 256
+    patch_subdivisions: int = 4
+    patch_thickness: float = 2.0
+    timeout: int = 600
+    full_vis: bool = False
+    tools: dict[str, str] = field(default_factory=dict)
+
+
+def source_data(source: Path, map_name: str | None = None) -> tuple[str, bytes]:
+    if source.suffix.casefold() == ".pk3":
+        return archive_map(source, map_name)
+    if source.suffix.casefold() not in (".bsp", ".map"):
+        raise ConversionError("Input must be .bsp, .map, or .pk3.")
+    return source.name, Asset(source).read()
+
+
+def inspect(source: Path, map_name: str | None = None) -> dict:
+    name, data = source_data(source, map_name)
+    if name.casefold().endswith(".bsp"):
+        return {"map": name, **inspect_bsp(data)}
+    entities = Parser(data.decode("utf-8-sig")).parse()
+    return {
+        "map": name, "format": "map",
+        "entities": len(entities),
+        "brushes": sum(len(entity.brushes) for entity in entities),
+        "patches": sum(len(entity.patches) for entity in entities),
+        "materials": sorted({face.texture for entity in entities for brush in entity.brushes for face in brush.faces}
+                            | {patch.texture for entity in entities for patch in entity.patches}),
+    }
+
+
+def convert(options: Options) -> Report:
+    if options.max_texture_size not in (32, 64, 128, 256, 512):
+        raise ConversionError("Maximum texture size must be 32, 64, 128, 256, or 512.")
+    if not 1 <= options.patch_subdivisions <= 8 or not 0.125 <= options.patch_thickness <= 32:
+        raise ConversionError("Patch subdivisions must be 1-8 and thickness 0.125-32.")
+    if options.timeout < 1:
+        raise ConversionError("Tool timeout must be positive.")
+    output = options.output.resolve()
+    if output.exists() and any(output.iterdir()):
+        raise ConversionError(f"Output directory is not empty: {output}. Choose a new directory.")
+    output.mkdir(parents=True, exist_ok=True)
+    report = Report(str(options.source))
+    report.write(output)
+    try:
+        name, data = source_data(options.source.resolve(), options.map_name)
+        stem = PurePosixPath(name.replace("\\", "/")).stem
+        # A short portable name also avoids legacy Quake engine path limits.
+        stem = re.sub(r"[^a-zA-Z0-9_-]", "_", stem)[:24] or "converted"
+        asset_sources = list(options.assets)
+        if options.source.suffix.casefold() == ".pk3":
+            asset_sources.append(options.source)
+        assets = Assets(asset_sources, report)
+        mapping = load_mapping(Path(str(files("q1q3").joinpath("data", "texture-map.csv"))))
+        mapping = load_mapping(options.mapping, mapping)
+        if name.casefold().endswith(".bsp"):
+            info = inspect_bsp(data)
+            report.metrics["source_format"] = info["format"]
+            report.metrics["source_surfaces"] = info["surfaces"]
+            if info["surfaces"].get("triangle_soup") or info["surfaces"].get("flare"):
+                report.warn("render_surfaces", "Q3 mesh/model surfaces and flares are not reconstructed as render geometry; collision brushes may survive.")
+            q3map2 = find_tool("q3map2", options.tools.get("q3map2"))
+            with tempfile.TemporaryDirectory(prefix="q1q3-") as temporary:
+                work = Path(temporary)
+                game = work / "baseq3"
+                assets.stage(game, info["shaders"])
+                bsp = game / "maps" / "source.bsp"
+                bsp.parent.mkdir(parents=True, exist_ok=True)
+                bsp.write_bytes(data)
+                run_tool(
+                    [q3map2, "-fs_basepath", str(work), "-fs_game", "baseq3", "-game", info["format"],
+                     "-convert", "-format", "map_220", str(bsp)],
+                    work, output, options.timeout, report,
+                )
+                exported = bsp.with_name("source_converted.map")
+                if not exported.is_file():
+                    raise ConversionError("q3map2 did not produce source_converted.map; use NetRadiant-custom with map_220 support.")
+                data = exported.read_bytes()
+            report.warn("decompilation", "BSP decompilation is lossy: original grouping, editor metadata and some surface UVs cannot be recovered exactly.")
+        text = data.decode("utf-8-sig")
+        original = output / "original"
+        original.mkdir()
+        (original / "source.map").write_text(text, encoding="utf-8")
+        entities = Parser(text).parse()
+        report.metrics.update({
+            "source_entities": len(entities),
+            "source_brushes": sum(len(entity.brushes) for entity in entities),
+            "source_patches": sum(len(entity.patches) for entity in entities),
+        })
+        entities = convert_entities(entities, report, assets)
+        for entity in entities:
+            for patch in entity.patches:
+                brushes, degenerate = patch_brushes(patch, options.patch_subdivisions, options.patch_thickness)
+                entity.brushes.extend(brushes)
+                report.warn("patch_approximation", "Curves were tessellated into thin solid brushes. Check seams, back-face thickness, collision and brush limits.",
+                            f"{patch.texture}: {len(brushes)} brushes, {degenerate} degenerate triangles omitted")
+                if degenerate:
+                    report.warn("degenerate_patch", "Degenerate patch triangles were omitted.", patch.texture)
+            entity.patches.clear()
+        textures = Textures(assets, mapping, output, options.max_texture_size, report)
+        for entity in entities:
+            for brush in entity.brushes:
+                for face in brush.faces:
+                    if face.flags and int(float(face.flags[0])) & 0x08000000:
+                        report.warn("detail", "Q3 detail flags were removed; these brushes become structural.", face.texture)
+                    textures.apply(face)
+        wad_path = output / f"{stem}.wad"
+        textures.write_wad(wad_path)
+        entities[0].properties["wad"] = wad_path.name
+        map_path = output / f"{stem}.map"
+        map_path.write_text(render(entities), encoding="utf-8")
+        spawn_count = sum(entity.properties.get("classname") == "info_player_deathmatch" for entity in entities)
+        if not spawn_count:
+            report.warn("deathmatch_spawn", "No deathmatch spawn survives conversion. Add info_player_deathmatch before playing QuakeWorld.")
+        report.metrics.update({
+            "output_entities": len(entities),
+            "output_brushes": sum(len(entity.brushes) for entity in entities),
+            "textures": len(textures.images),
+            "missing_textures": report.issues.get("missing_texture", {}).get("count", 0),
+            "deathmatch_spawns": spawn_count,
+            "compiled": False,
+            "output_map": map_path.name,
+            "output_wad": wad_path.name,
+        })
+        if options.compile:
+            compile_map(options, map_path, report)
+            report.metrics["compiled"] = True
+        report.status = "needs_attention" if report.issues else "completed"
+        report.write(output)
+        return report
+    except (OSError, ValueError, struct.error, zipfile.BadZipFile, Image.DecompressionBombError) as exc:
+        report.status = "failed"
+        report.error = str(exc)
+        report.write(output)
+        if isinstance(exc, ConversionError):
+            raise
+        raise ConversionError(str(exc)) from exc
+
+
+def compile_map(options: Options, path: Path, report: Report) -> None:
+    tools = {name: find_tool(name, options.tools.get(name)) for name in ("qbsp", "vis", "light")}
+    output = path.parent
+    run_tool([tools["qbsp"], path.name], output, output, options.timeout, report)
+    bsp = path.with_suffix(".bsp")
+    if not bsp.is_file():
+        raise ConversionError("qbsp did not produce a BSP. See its log.")
+    if any(path.with_suffix(suffix).exists() for suffix in (".pts", ".lin")):
+        raise ConversionError("qbsp found a leak. Fix the editable MAP using the pointfile; VIS/light were not run.")
+    if not path.with_suffix(".prt").is_file():
+        raise ConversionError("qbsp did not produce a portal file; the map may be leaked or empty. VIS/light were not run.")
+    validate_quake_bsp(bsp)
+    run_tool([tools["vis"], *([] if options.full_vis else ["-fast"]), bsp.name],
+             output, output, options.timeout, report)
+    run_tool([tools["light"], "-extra4", bsp.name], output, output, options.timeout, report)
+    validate_quake_bsp(bsp)
+    report.metrics["output_bsp"] = bsp.name
+    report.warn("engine_review", "BSP29 compilation succeeded, not a gameplay certification. Test collision, spawns, lighting, limits and balance in your QuakeWorld server/client.")
+    if not options.full_vis:
+        report.warn("fast_vis", "Fast VIS was used for preview. Rebuild with --full-vis for release.")
