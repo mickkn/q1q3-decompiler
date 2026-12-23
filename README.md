@@ -22,10 +22,10 @@ For quicker previews, leave full VIS unchecked and consider reducing curve subdi
 
 The image builds these tools from pinned source revisions:
 
-| Tool | Purpose | Source |
-| --- | --- | --- |
-| NetRadiant-custom q3map2 | Q3 BSP46 / QL BSP47 → Valve 220 MAP | [Garux/netradiant-custom](https://github.com/Garux/netradiant-custom) |
-| ericw-tools | MAP → Quake BSP29, visibility and lighting | [ericwa/ericw-tools](https://github.com/ericwa/ericw-tools) |
+| Tool                     | Purpose                                    | Source                                                                |
+|--------------------------|--------------------------------------------|-----------------------------------------------------------------------|
+| NetRadiant-custom q3map2 | Q3 BSP46 / QL BSP47 → Valve 220 MAP        | [Garux/netradiant-custom](https://github.com/Garux/netradiant-custom) |
+| ericw-tools              | MAP → Quake BSP29, visibility and lighting | [ericwa/ericw-tools](https://github.com/ericwa/ericw-tools)           |
 
 The first build needs internet access and a C++ toolchain build; allow several minutes. `Dockerfile` exposes `Q3MAP2_REF`, `ERICW_REF`, and `BUILD_JOBS` build arguments. Source revisions are pinned; Python packages and the base image use compatible ranges/tags, not a fully locked environment.
 
@@ -97,18 +97,18 @@ Input paths with spaces are supported. Output directories must be new or empty: 
 
 Useful conversion options:
 
-| Option | Default | Effect |
-| --- | --- | --- |
-| `--assets PATH` | none | Directory or PK3; repeat for additional sources |
-| `--map-name NAME` | automatic if unambiguous | Select a map basename from a PK3 |
-| `--mapping FILE` | bundled legacy names | Override names using `source;target` CSV |
-| `--compile` | off in CLI; on in web form | Run `qbsp`, `vis`, then `light` |
-| `--full-vis` | off | Full visibility instead of fast preview VIS |
-| `--max-texture-size` | 256 | Power-of-two limit: 32, 64, 128, 256, or 512 |
-| `--patch-subdivisions` | 4 | 1–8 subdivisions per quadratic patch span |
-| `--patch-thickness` | 2 | Curve brush thickness in map units |
-| `--timeout` | 600 | Maximum seconds for each external tool |
-| `--q3map2`, `--qbsp`, `--vis`, `--light` | PATH/environment | Explicit executable paths |
+| Option                                   | Default                    | Effect                                          |
+|------------------------------------------|----------------------------|-------------------------------------------------|
+| `--assets PATH`                          | none                       | Directory or PK3; repeat for additional sources |
+| `--map-name NAME`                        | automatic if unambiguous   | Select a map basename from a PK3                |
+| `--mapping FILE`                         | bundled legacy names       | Override names using `source;target` CSV        |
+| `--compile`                              | off in CLI; on in web form | Run `qbsp`, `vis`, then `light`                 |
+| `--full-vis`                             | off                        | Full visibility instead of fast preview VIS     |
+| `--max-texture-size`                     | 256                        | Power-of-two limit: 32, 64, 128, 256, or 512    |
+| `--patch-subdivisions`                   | 4                          | 1–8 subdivisions per quadratic patch span       |
+| `--patch-thickness`                      | 2                          | Curve brush thickness in map units              |
+| `--timeout`                              | 600                        | Maximum seconds for each external tool          |
+| `--q3map2`, `--qbsp`, `--vis`, `--light` | PATH/environment           | Explicit executable paths                       |
 
 CLI exit code `0` means conversion finished, **including** results needing manual attention; `1` means failure, and argument errors use `2`. Automation must also inspect `report.json`. A leak, missing portal file, failed compiler, timeout, or non-BSP29 output fails the compile and preserves available MAP/WAD/logs.
 
@@ -133,16 +133,16 @@ docker compose run --rm workshop --log-level DEBUG doctor
 
 ## What is automated?
 
-| Area | Automated work | Remaining work |
-| --- | --- | --- |
-| Geometry | BSP decompilation; axial and Valve 220 MAP parsing; editor groups flattened | Decompilation is lossy; rendered mesh/model surfaces and flares are not rebuilt |
-| Curves | Quadratic `patchDef2` tessellation into closed triangular-prism brushes | Check seams, thickness, collision, appearance and increased brush counts |
-| Textures | PK3/folder lookup, simple shader image selection, short collision-safe WAD names | Complex shader stacks, animated/emissive effects and alpha surfaces need re-authoring |
-| UVs | Keep explicit projections; compensate offsets/scales for image resizing; derive patch UV axes | UVs absent or incorrectly recovered by the decompiler cannot be restored exactly |
-| WAD | WAD2 MIPTEX, four mip levels, Quake palette, power-of-two dimensions | Palette loss is unavoidable; fullbright output is deliberately suppressed |
-| Utility volumes | Common clip/skip/hint translation; remove bot/weapon-only clip and recognized non-solid volumes | Q3 collision/content rules differ; unknown utility shaders require review |
-| Gameplay | Common spawn, pickup, weapon and teleport mappings; unsupported entities reported | Weapon balance, CTF/mod entities, jump pads, movers, triggers and target chains |
-| Build | BSP29, VIS, lighting; compiler logs; leak/portal checks | In-engine testing and QuakeWorld client/server limits |
+| Area            | Automated work                                                                                  | Remaining work                                                                        |
+|-----------------|-------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------|
+| Geometry        | BSP decompilation; axial and Valve 220 MAP parsing; editor groups flattened                     | Decompilation is lossy; rendered mesh/model surfaces and flares are not rebuilt       |
+| Curves          | Quadratic `patchDef2` tessellation into closed triangular-prism brushes                         | Check seams, thickness, collision, appearance and increased brush counts              |
+| Textures        | PK3/folder lookup, simple shader image selection, short collision-safe WAD names                | Complex shader stacks, animated/emissive effects and alpha surfaces need re-authoring |
+| UVs             | Keep explicit projections; compensate offsets/scales for image resizing; derive patch UV axes   | UVs absent or incorrectly recovered by the decompiler cannot be restored exactly      |
+| WAD             | WAD2 MIPTEX, four mip levels, Quake palette, power-of-two dimensions                            | Palette loss is unavoidable; fullbright output is deliberately suppressed             |
+| Utility volumes | Common clip/skip/hint translation; remove bot/weapon-only clip and recognized non-solid volumes | Q3 collision/content rules differ; unknown utility shaders require review             |
+| Gameplay        | Common spawn, pickup, weapon and teleport mappings; unsupported entities reported               | Weapon balance, CTF/mod entities, jump pads, movers, triggers and target chains       |
+| Build           | BSP29, VIS, lighting; compiler logs; leak/portal checks                                         | In-engine testing and QuakeWorld client/server limits                                 |
 
 The bundled CSV migrates the legacy texture naming table. Overrides look like:
 
