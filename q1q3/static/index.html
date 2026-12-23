@@ -27,7 +27,8 @@
           <label>Maximum texture size <select name="max_texture_size"><option>64</option><option>128</option><option selected>256</option><option>512</option></select></label>
           <label>Curve subdivisions <select name="patch_subdivisions"><option>1</option><option>2</option><option selected>4</option><option>8</option></select></label>
         </div>
-        <label class="check"><input name="compile_bsp" type="checkbox" checked> Compile a QuakeWorld BSP29</label>
+        <label class="check"><input name="skip_patches" type="checkbox" checked> Omit curved patches (rebuild them manually in the editor)</label>
+        <label class="check"><input name="compile_bsp" type="checkbox"> Compile a QuakeWorld BSP29</label>
         <label class="check"><input name="full_vis" type="checkbox"> Full VIS (slower; unchecked uses fast preview VIS)</label>
         <button id="submit" type="submit">Start conversion</button>
         <div id="upload-status" hidden>

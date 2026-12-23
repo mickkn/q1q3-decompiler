@@ -47,7 +47,8 @@ def main():
     )
     results = {}
     progress_events = []
-    report = convert(Options(source, root / "from-map", assets=[assets], compile=True, patch_subdivisions=2),
+    report = convert(Options(source, root / "from-map", assets=[assets], compile=True, patch_subdivisions=2,
+                             skip_patches=False),
                      progress=lambda *event: progress_events.append(event))
     assert [event[0] for event in progress_events if event[0] in ("qbsp", "vis", "light")] == ["qbsp", "vis", "light"]
     validate_quake_bsp(root / "from-map" / "arena.bsp")
@@ -77,7 +78,7 @@ def main():
                     archive.write(texture, texture.relative_to(base).as_posix())
             archive.write(base / "scripts" / "common.shader", "scripts/common.shader")
         output = root / f"from-{game}"
-        report = convert(Options(package, output, compile=True, patch_subdivisions=2))
+        report = convert(Options(package, output, compile=True, patch_subdivisions=2, skip_patches=False))
         validate_quake_bsp(output / "arena.bsp")
         compiled = (output / "arena.bsp").read_bytes()
         leaf_offset, leaf_size = struct.unpack_from("<ii", compiled, 4 + 10 * 8)

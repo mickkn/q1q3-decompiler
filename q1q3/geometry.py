@@ -75,7 +75,10 @@ def prism(triangle: tuple, texture: str, thickness: float) -> Brush | None:
             points[1], points[2] = points[2], points[1]
             if uv:
                 uv[1], uv[2] = uv[2], uv[1]
-        faces.append(Face(points, texture if visible else "__q1q3_skip", [0, 0, 0, 1, 1], uv=uv))
+        faces.append(Face(
+            points, texture if visible else "__q1q3_skip", [0, 1, 1],
+            axes=[[1, 0, 0, 0], [0, 1, 0, 0]], uv=uv,
+        ))
     return Brush(faces)
 
 

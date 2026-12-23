@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.0] - 2026-12-23
+
+### Added
+
+- `--keep-patches` to tessellate curved patches into brushes; omitted patches are reported for manual rebuilding.
+
+### Changed
+
+- Omit curved patches by default and make BSP compilation opt-in in the web menu.
+
+### Fixed
+
+- Keep generated patch brush faces in Valve 220 syntax so decompiled maps do not mix MAP face formats.
+
 ## [0.1.0] - 2026-12-22
 
 ### Fixed

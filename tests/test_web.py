@@ -33,15 +33,20 @@ def wait_for_job(client, job_id):
 def test_web_conversion_and_download(tmp_path):
     app = create_app(tmp_path / "data", tmp_path / "assets")
     with TestClient(app) as client:
-        assert client.get("/").status_code == 200
-        response = client.post("/api/jobs", files={"source": ("room.map", room_text())},
-                               data={"compile_bsp": "false"})
+        page = client.get("/").text
+        assert 'name="skip_patches" type="checkbox" checked' in page
+        assert 'name="compile_bsp" type="checkbox" checked' not in page
+        response = client.post("/api/jobs", files={"source": ("room.map", room_text(with_patch=True))},
+                               data={})
         assert response.status_code == 202
         state = wait_for_job(client, response.json()["id"])
         assert state["status"] == "needs_attention"
         assert all(step["status"] == "completed" for step in state["progress"]["steps"])
         assert state["finished_at"] >= state["started_at"]
         assert state["report"]["metrics"]["output_brushes"] == 6
+        assert state["report"]["metrics"]["omitted_patches"] == 1
+        assert state["report"]["issues"]["omitted_patch"]["count"] == 1
+        assert state["report"]["metrics"]["compiled"] is False
         download = client.get(state["download"])
         with zipfile.ZipFile(io.BytesIO(download.content)) as archive:
             assert {"room.map", "room.wad", "report.json", "report.txt"} <= set(archive.namelist())

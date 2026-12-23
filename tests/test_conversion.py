@@ -56,7 +56,7 @@ def test_conversion_preserves_entities_and_texture_coverage_and_wad(tmp_path):
 def test_conversion_progress_counts_completed_work(tmp_path):
     source, assets = write_fixture(tmp_path, with_patch=True)
     events = []
-    convert(Options(source, tmp_path / "out", assets=[assets], patch_subdivisions=1),
+    convert(Options(source, tmp_path / "out", assets=[assets], patch_subdivisions=1, skip_patches=False),
             progress=lambda *event: events.append(event))
     phases = list(dict.fromkeys(event[0] for event in events))
     assert phases == ["read", "assets", "import", "geometry", "textures", "write"]
@@ -100,6 +100,58 @@ def test_patch_brushes_are_closed_and_preserve_uv():
         for point, uv in zip(front.points, front.uv):
             for axis, size in enumerate((128, 64)):
                 assert dot(tuple(front.axes[axis][:3]), point) + front.axes[axis][3] == pytest.approx(uv[axis] * size)
+
+
+def test_valve220_conversion_keeps_generated_patch_faces_in_valve_format(tmp_path):
+    source, assets = write_fixture(tmp_path, with_patch=True)
+    entities = Parser(source.read_text()).parse()
+    for entity in entities:
+        for brush in entity.brushes:
+            for face in brush.faces:
+                face.axes = [[1, 0, 0, 0], [0, 1, 0, 0]]
+                face.projection = [0, 1, 1]
+    source.write_text(render(entities))
+
+    output = tmp_path / "out"
+    convert(Options(source, output, assets=[assets], patch_subdivisions=1, skip_patches=False))
+    result = Parser((output / "arena.map").read_text()).parse()
+
+    assert all(
+        face.axes is not None
+        for entity in result for brush in entity.brushes for face in brush.faces
+    )
+
+
+def test_cli_can_omit_patches_and_reports_manual_rebuild(tmp_path):
+    source, assets = write_fixture(tmp_path, with_patch=True)
+    output = tmp_path / "out"
+
+    assert main([
+        "convert", str(source), "--output", str(output), "--assets", str(assets),
+    ]) == 0
+
+    result = Parser((output / "arena.map").read_text()).parse()
+    report = json.loads((output / "report.json").read_text())
+    assert len(result[0].brushes) == 6
+    assert report["metrics"]["source_patches"] == 1
+    assert report["metrics"]["omitted_patches"] == 1
+    assert report["issues"]["omitted_patch"]["count"] == 1
+
+
+def test_cli_can_keep_patches_with_explicit_option(tmp_path):
+    source, assets = write_fixture(tmp_path, with_patch=True)
+    output = tmp_path / "out"
+
+    assert main([
+        "convert", str(source), "--output", str(output), "--assets", str(assets),
+        "--keep-patches", "--patch-subdivisions", "1",
+    ]) == 0
+
+    result = Parser((output / "arena.map").read_text()).parse()
+    report = json.loads((output / "report.json").read_text())
+    assert len(result[0].brushes) == 8
+    assert report["metrics"]["omitted_patches"] == 0
+    assert report["issues"]["patch_approximation"]["count"] == 1
 
 
 def test_missing_texture_is_visible_and_reported(tmp_path):
@@ -194,7 +246,7 @@ def test_inspect_invalid_pk3_returns_cli_error(tmp_path, capsys):
 def test_generated_curve_skip_texture_is_in_wad(tmp_path):
     source, assets = write_fixture(tmp_path, with_patch=True)
     output = tmp_path / "out"
-    convert(Options(source, output, assets=[assets], patch_subdivisions=1))
+    convert(Options(source, output, assets=[assets], patch_subdivisions=1, skip_patches=False))
     data = (output / "arena.wad").read_bytes()
     _, count, directory = struct.unpack_from("<4sii", data)
     names = {

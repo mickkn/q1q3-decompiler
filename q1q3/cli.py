@@ -43,6 +43,12 @@ def parser() -> argparse.ArgumentParser:
     conversion.add_argument("--max-texture-size", type=int, default=256, choices=(32, 64, 128, 256, 512))
     conversion.add_argument("--patch-subdivisions", type=int, default=4, choices=range(1, 9))
     conversion.add_argument("--patch-thickness", type=float, default=2)
+    patch_handling = conversion.add_mutually_exclusive_group()
+    patch_handling.add_argument("--skip-patches", dest="skip_patches", action="store_true",
+                                help="Omit curved patch surfaces (the default).")
+    patch_handling.add_argument("--keep-patches", dest="skip_patches", action="store_false",
+                                help="Tessellate curved patches into brushes.")
+    conversion.set_defaults(skip_patches=True)
     conversion.add_argument("--timeout", type=int, default=600, help="Per-tool timeout in seconds.")
     conversion.add_argument("--full-vis", action="store_true", help="Use full VIS instead of fast preview VIS.")
     for tool in TOOL_NAMES:

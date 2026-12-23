@@ -42,6 +42,7 @@ class Options:
     max_texture_size: int = 256
     patch_subdivisions: int = 4
     patch_thickness: float = 2.0
+    skip_patches: bool = True
     timeout: int = 600
     full_vis: bool = False
     tools: dict[str, str] = field(default_factory=dict)
@@ -149,17 +150,27 @@ def convert(options: Options, progress: ProgressCallback | None = None) -> Repor
         entities = convert_entities(entities, report, assets)
         patch_total = sum(len(entity.patches) for entity in entities)
         patch_count = 0
-        notify("geometry", "Approximating curved patches with brushes", 0, patch_total)
+        omitted_patches = 0
+        patch_message = (
+            "Omitting curved patch surfaces"
+            if options.skip_patches else "Approximating curved patches with brushes"
+        )
+        notify("geometry", patch_message, 0, patch_total)
         for entity in entities:
             for patch in entity.patches:
-                brushes, degenerate = patch_brushes(patch, options.patch_subdivisions, options.patch_thickness)
-                entity.brushes.extend(brushes)
-                report.warn("patch_approximation", "Curves were tessellated into thin solid brushes. Check seams, back-face thickness, collision and brush limits.",
-                            f"{patch.texture}: {len(brushes)} brushes, {degenerate} degenerate triangles omitted")
-                if degenerate:
-                    report.warn("degenerate_patch", "Degenerate patch triangles were omitted.", patch.texture)
+                if options.skip_patches:
+                    omitted_patches += 1
+                    report.warn("omitted_patch", "Curved patch surfaces were omitted; rebuild them manually in an editor.",
+                                patch.texture)
+                else:
+                    brushes, degenerate = patch_brushes(patch, options.patch_subdivisions, options.patch_thickness)
+                    entity.brushes.extend(brushes)
+                    report.warn("patch_approximation", "Curves were tessellated into thin solid brushes. Check seams, back-face thickness, collision and brush limits.",
+                                f"{patch.texture}: {len(brushes)} brushes, {degenerate} degenerate triangles omitted")
+                    if degenerate:
+                        report.warn("degenerate_patch", "Degenerate patch triangles were omitted.", patch.texture)
                 patch_count += 1
-                notify("geometry", "Approximating curved patches with brushes", patch_count, patch_total)
+                notify("geometry", patch_message, patch_count, patch_total)
             entity.patches.clear()
         textures = Textures(assets, mapping, output, options.max_texture_size, report)
         LOGGER.info("Converting textures and writing MAP/WAD artifacts")
@@ -186,6 +197,7 @@ def convert(options: Options, progress: ProgressCallback | None = None) -> Repor
         report.metrics.update({
             "output_entities": len(entities),
             "output_brushes": sum(len(entity.brushes) for entity in entities),
+            "omitted_patches": omitted_patches,
             "textures": len(textures.images),
             "missing_textures": report.issues.get("missing_texture", {}).get("count", 0),
             "deathmatch_spawns": spawn_count,

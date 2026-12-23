@@ -102,11 +102,12 @@ Useful conversion options:
 | `--assets PATH`                          | none                       | Directory or PK3; repeat for additional sources |
 | `--map-name NAME`                        | automatic if unambiguous   | Select a map basename from a PK3                |
 | `--mapping FILE`                         | bundled legacy names       | Override names using `source;target` CSV        |
-| `--compile`                              | off in CLI; on in web form | Run `qbsp`, `vis`, then `light`                 |
+| `--compile`                              | off                        | Run `qbsp`, `vis`, then `light`                 |
 | `--full-vis`                             | off                        | Full visibility instead of fast preview VIS     |
 | `--max-texture-size`                     | 256                        | Power-of-two limit: 32, 64, 128, 256, or 512    |
 | `--patch-subdivisions`                   | 4                          | 1–8 subdivisions per quadratic patch span       |
 | `--patch-thickness`                      | 2                          | Curve brush thickness in map units              |
+| `--keep-patches`                         | off                        | Tessellate curved patches instead of omitting them |
 | `--timeout`                              | 600                        | Maximum seconds for each external tool          |
 | `--q3map2`, `--qbsp`, `--vis`, `--light` | PATH/environment           | Explicit executable paths                       |
 
@@ -136,7 +137,7 @@ docker compose run --rm workshop --log-level DEBUG doctor
 | Area            | Automated work                                                                                  | Remaining work                                                                        |
 |-----------------|-------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------|
 | Geometry        | BSP decompilation; axial and Valve 220 MAP parsing; editor groups flattened                     | Decompilation is lossy; rendered mesh/model surfaces and flares are not rebuilt       |
-| Curves          | Quadratic `patchDef2` tessellation into closed triangular-prism brushes                         | Check seams, thickness, collision, appearance and increased brush counts              |
+| Curves          | Omit quadratic `patchDef2` surfaces by default; `--keep-patches` tessellates them into brushes   | Rebuild omitted curves manually; check tessellated curves for seams, thickness and brush counts |
 | Textures        | PK3/folder lookup, simple shader image selection, short collision-safe WAD names                | Complex shader stacks, animated/emissive effects and alpha surfaces need re-authoring |
 | UVs             | Keep explicit projections; compensate offsets/scales for image resizing; derive patch UV axes   | UVs absent or incorrectly recovered by the decompiler cannot be restored exactly      |
 | WAD             | WAD2 MIPTEX, four mip levels, Quake palette, power-of-two dimensions                            | Palette loss is unavoidable; fullbright output is deliberately suppressed             |

@@ -179,10 +179,11 @@ def create_app(data: Path, assets: Path) -> FastAPI:
         asset_files: list[UploadFile] = File(default=[]),
         mapping: UploadFile | None = File(default=None),
         map_name: str = Form(default=""),
-        compile_bsp: bool = Form(default=True),
+        compile_bsp: bool = Form(default=False),
         full_vis: bool = Form(default=False),
         max_texture_size: int = Form(default=256),
         patch_subdivisions: int = Form(default=4),
+        skip_patches: bool = Form(default=True),
     ):
         suffix = Path(source.filename or "").suffix.casefold()
         if suffix not in (".bsp", ".map", ".pk3"):
@@ -228,6 +229,7 @@ def create_app(data: Path, assets: Path) -> FastAPI:
                 source=input_path, output=path / "output", assets=sources, mapping=mapping_path,
                 map_name=map_name.strip() or None, compile=compile_bsp, full_vis=full_vis,
                 max_texture_size=max_texture_size, patch_subdivisions=patch_subdivisions,
+                skip_patches=skip_patches,
             )
             state = {
                 "id": job_id, "source": input_path.name, "status": "queued", "error": None,

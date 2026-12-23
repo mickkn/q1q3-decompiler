@@ -218,7 +218,7 @@ byId("convert").addEventListener("submit", async (event) => {
   byId("upload-progress").value = 0;
   try {
     const data = new FormData(event.target);
-    for (const name of ["compile_bsp", "full_vis"]) {
+    for (const name of ["compile_bsp", "full_vis", "skip_patches"]) {
       data.set(name, event.target.elements[name].checked ? "true" : "false");
     }
     if (!event.target.elements.mapping.files.length) data.delete("mapping");
