@@ -84,6 +84,44 @@ def test_valve220_resize_keeps_normalized_uv(tmp_path):
             assert after == pytest.approx(before)
 
 
+@pytest.mark.parametrize(("axes", "projection", "expected_axes", "expected_projection"), [
+    (None, [255.99963379, 128.00003052, 0.00003, 1, 1], None, [256, 128, 0.00003, 1, 1]),
+    ([[0.99997, 0, 0, -255.99963379], [0, 1, 0, 128.00003052]], [0, 1, 1],
+     [[0.99997, 0, 0, -256], [0, 1, 0, 128]], [0, 1, 1]),
+    (None, [63, -63, 0, 0.50000006, 0.333333333], None, [64, -64, 0, 0.5, 0.333333333]),
+    ([[1, 0, 0, 12.25], [0, 1, 0, -5.0011]], [0, 0.50000006, 0.0000001],
+     [[1, 0, 0, 12], [0, 1, 0, -6]], [0, 0.5, 0.0000001]),
+    ([[-1, 0.00000127, -0.00000509, 0], [0, 1, 0.000011, 0]], [0, 1, 1],
+     [[-1, 0, 0, 0], [0, 1, 0.000011, 0]], [0, 1, 1]),
+    ([[1, 0.00000026, 0, 0], [1, 0, 0, 0]], [0, 1, 1],
+     [[1, 0.00000026, 0, 0], [1, 0, 0, 0]], [0, 1, 1]),
+    ([[0.00000026, 0, 0, 0], [0, 1, 0, 0]], [0, 1, 1],
+     [[0.00000026, 0, 0, 0], [0, 1, 0, 0]], [0, 1, 1]),
+])
+def test_face_render_cleans_texture_offsets_and_scales(axes, projection, expected_axes, expected_projection):
+    face = Parser(room_text()).parse()[0].brushes[0].faces[0]
+    face.axes = axes
+    face.projection = projection
+
+    result = Parser(face.render()).face()
+
+    assert result.axes == expected_axes
+    assert result.projection == expected_projection
+
+
+def test_conversion_cleans_texture_offsets_after_resizing(tmp_path):
+    source, assets = write_fixture(tmp_path)
+    source.write_text(source.read_text().replace(
+        "test/brick 16 8 0 0.5 0.5", "test/brick 511.99926758 128.00003052 0 0.5 0.5"
+    ))
+    output = tmp_path / "out"
+
+    convert(Options(source, output, assets=[assets], max_texture_size=64))
+
+    face = Parser((output / "arena.map").read_text()).parse()[0].brushes[0].faces[0]
+    assert face.projection[:2] == [256, 128]
+
+
 def test_patch_brushes_are_closed_and_preserve_uv():
     patch = Parser(room_text(with_patch=True)).parse()[0].patches[0]
     brushes, degenerate = patch_brushes(patch, 2, 2)

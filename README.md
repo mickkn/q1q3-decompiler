@@ -143,6 +143,8 @@ docker compose run --rm workshop --log-level DEBUG doctor
 | WAD             | WAD2 MIPTEX, four mip levels, Quake palette, power-of-two dimensions                            | Palette loss is unavoidable; fullbright output is deliberately suppressed             |
 | Utility volumes | Common clip/skip/hint translation; remove bot/weapon-only clip and recognized non-solid volumes | Q3 collision/content rules differ; unknown utility shaders require review             |
 | Gameplay        | Common spawn, pickup, weapon and teleport mappings; unsupported entities reported               | Weapon balance, CTF/mod entities, jump pads, movers, triggers and target chains       |
+
+When writing the MAP, texture offsets are snapped to the nearest multiple of two (ties away from zero), scales within 0.000001 of a value with up to three decimal places are cleaned up, and axis components within 0.00001 of zero are set to zero unless that would collapse an axis or make independent axes parallel. Snapping offsets can shift textures by up to one texel.
 | Build           | BSP29, VIS, lighting; compiler logs; leak/portal checks                                         | In-engine testing and QuakeWorld client/server limits                                 |
 
 The bundled CSV migrates the legacy texture naming table. Overrides look like:

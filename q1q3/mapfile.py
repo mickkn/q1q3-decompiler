@@ -57,6 +57,33 @@ def fmt(value: float) -> str:
     return f"{value:.9g}"
 
 
+def fmt_offset(value: float) -> str:
+    nearest = math.floor(abs(value) / 2 + 0.5) * 2
+    return str(-nearest if value < 0 else nearest)
+
+
+def fmt_scale(value: float) -> str:
+    for decimals in range(4):
+        rounded = round(value, decimals)
+        if rounded and abs(value - rounded) <= 0.000001:
+            return fmt(rounded)
+    return fmt(value)
+
+
+def clean_axis_components(axes: list[list[float]]) -> list[list[float]]:
+    original = [axis[:3] for axis in axes]
+    cleaned = [[0 if abs(value) <= 0.00001 else value for value in axis] for axis in original]
+    if any(any(axis) and not any(clean) for axis, clean in zip(original, cleaned)):
+        return original
+
+    def cross(a: list[float], b: list[float]) -> tuple[float, float, float]:
+        return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+    if any(cross(*original)) and not any(cross(*cleaned)):
+        return original
+    return cleaned
+
+
 @dataclass
 class Face:
     points: list[Vec]
@@ -80,8 +107,16 @@ class Face:
         points = " ".join("( " + " ".join(map(fmt, point)) + " )" for point in self.points)
         axes = ""
         if self.axes:
-            axes = " ".join("[ " + " ".join(map(fmt, axis)) + " ]" for axis in self.axes) + " "
-        return f"{points} {self.texture} {axes}{' '.join(map(fmt, self.projection))}"
+            components = clean_axis_components(self.axes)
+            axes = " ".join(
+                "[ " + " ".join([*(fmt(value) for value in direction), fmt_offset(axis[3])]) + " ]"
+                for axis, direction in zip(self.axes, components)
+            ) + " "
+            projection = [fmt(self.projection[0]), *(fmt_scale(value) for value in self.projection[-2:])]
+        else:
+            projection = [*(fmt_offset(value) for value in self.projection[:2]),
+                          fmt(self.projection[2]), *(fmt_scale(value) for value in self.projection[-2:])]
+        return f"{points} {self.texture} {axes}{' '.join(projection)}"
 
 
 @dataclass
