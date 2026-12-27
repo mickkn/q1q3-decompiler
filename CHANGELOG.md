@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.0] - 2026-12-27
+
+### Added
+
+- Standalone MAP texture projection cleaner with an option to overwrite an existing output file.
+
+### Changed
+
+- Snap texture offsets to multiples of two and clean floating-point noise from scales and near-zero axis components in MAP output. Offsets can shift by up to one texel.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added
